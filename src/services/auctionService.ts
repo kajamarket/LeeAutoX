@@ -81,29 +81,56 @@ function setInStorage<T>(key: string, data: T): void {
   }
 }
 
+let activeFetchCount = 0;
+const fetchListeners = new Set<(pending: number) => void>();
+
+function notifyFetchListeners() {
+  for (const listener of fetchListeners) {
+    listener(activeFetchCount);
+  }
+}
+
+export function getActiveAuctionFetchCount(): number {
+  return activeFetchCount;
+}
+
+export function subscribeAuctionFetchCount(listener: (pending: number) => void): () => void {
+  fetchListeners.add(listener);
+  return () => {
+    fetchListeners.delete(listener);
+  };
+}
+
 // Fetch with timeout and 1 backoff retry
 async function fetchWithRetry(url: string, options: RequestInit = {}, retries = 1, timeoutMs = 9000): Promise<Response> {
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  activeFetchCount += 1;
+  notifyFetchListeners();
+  try {
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
-    try {
-      const response = await fetch(url, {
-        ...options,
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-      return response;
-    } catch (err: any) {
-      clearTimeout(timeoutId);
-      if (attempt < retries) {
-        await new Promise((res) => setTimeout(res, 600 * (attempt + 1)));
-      } else {
-        throw err;
+      try {
+        const response = await fetch(url, {
+          ...options,
+          signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
+        return response;
+      } catch (err: any) {
+        clearTimeout(timeoutId);
+        if (attempt < retries) {
+          await new Promise((res) => setTimeout(res, 600 * (attempt + 1)));
+        } else {
+          throw err;
+        }
       }
     }
+    throw new Error('Network request failed');
+  } finally {
+    activeFetchCount = Math.max(0, activeFetchCount - 1);
+    notifyFetchListeners();
   }
-  throw new Error('Network request failed');
 }
 
 // Test relay connectivity & upstream key status without revealing the secret

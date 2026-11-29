@@ -60,6 +60,7 @@ interface ReviewsContextType {
   exportToCSV: () => void;
   exportToJSON: () => void;
   isLoading: boolean;
+  initialReviewsLoaded: boolean;
 }
 
 const ReviewsContext = createContext<ReviewsContextType | undefined>(undefined);
@@ -86,13 +87,17 @@ export const ReviewsProvider: React.FC<{ children: React.ReactNode }> = ({ child
   });
 
   const [isLoading, setIsLoading] = useState(false);
+  const [initialReviewsLoaded, setInitialReviewsLoaded] = useState(!GOOGLE_SCRIPT_WEBHOOK);
 
   // Initial load: Fetch live reviews from Google Sheet in background for all devices
   useEffect(() => {
     let isMounted = true;
 
     async function fetchGoogleSheetReviews() {
-      if (!GOOGLE_SCRIPT_WEBHOOK) return;
+      if (!GOOGLE_SCRIPT_WEBHOOK) {
+        if (isMounted) setInitialReviewsLoaded(true);
+        return;
+      }
       try {
         const response = await fetch(GOOGLE_SCRIPT_WEBHOOK, { method: 'GET' });
         if (!response.ok) return;
@@ -136,6 +141,8 @@ export const ReviewsProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }
       } catch (err) {
         console.warn('Google Sheet live reviews fetch notice:', err);
+      } finally {
+        if (isMounted) setInitialReviewsLoaded(true);
       }
     }
 
@@ -233,6 +240,7 @@ export const ReviewsProvider: React.FC<{ children: React.ReactNode }> = ({ child
         exportToCSV,
         exportToJSON,
         isLoading,
+        initialReviewsLoaded,
       }}
     >
       {children}

@@ -87,6 +87,26 @@
   color: #F8FAFC;
 }
 
+.lx-hero-band {
+  background-color: var(--bg);
+  color: var(--ink);
+}
+
+.dark .lx-hero-band {
+  --bg: #09090B;
+  --surface: #111114;
+  --card: #16161B;
+  --ink: #F8FAFC;
+  --ink-2: #A1A1AA;
+  --accent: #4D74FF;
+  --accent-ink: #FFFFFF;
+  --accent-soft: color-mix(in srgb, #4D74FF 16%, transparent);
+  --line: color-mix(in srgb, #FFFFFF 12%, transparent);
+  --shadow: 0 26px 68px -22px rgba(0, 0, 0, 0.72), 0 6px 20px -6px rgba(0, 0, 0, 0.5);
+  background-color: #09090B;
+  color: #F8FAFC;
+}
+
 /* Restored Explicit Background Graphics (non-shorthand background-image so patterns never vanish) */
 .lx-bg-grid {
   background-image:
@@ -863,6 +883,83 @@
   object-fit: contain;
 }
 
+/* How It Works Custom Illustration Kinematics */
+.lx-hiw-piece {
+  opacity: 0;
+  transform: translate3d(0, 6px, 0) scale(0.94);
+  transition: opacity 540ms var(--ease), transform 620ms var(--ease);
+  transition-delay: var(--hiw-delay, 250ms);
+}
+
+[data-hiw-shown="true"] .lx-hiw-piece {
+  opacity: 1;
+  transform: none;
+}
+
+.lx-hiw-bar {
+  transform-origin: bottom center;
+  transform: scaleY(0.15);
+  opacity: 0;
+  transition: transform 640ms var(--ease), opacity 420ms var(--ease);
+  transition-delay: var(--hiw-delay, 280ms);
+}
+
+[data-hiw-shown="true"] .lx-hiw-bar {
+  transform: scaleY(1);
+  opacity: 1;
+}
+
+.lx-hiw-tick {
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  transition: stroke-dashoffset 680ms var(--ease);
+  transition-delay: var(--hiw-delay, 320ms);
+}
+
+[data-hiw-shown="true"] .lx-hiw-tick {
+  stroke-dashoffset: 0;
+}
+
+.lx-hiw-badge {
+  opacity: 0;
+  transform: scale(0.45);
+  transition: opacity 420ms var(--ease), transform 620ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition-delay: var(--hiw-delay, 360ms);
+}
+
+[data-hiw-shown="true"] .lx-hiw-badge {
+  opacity: 1;
+  transform: scale(1);
+}
+
+@keyframes lx-hiw-idle-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -3.5px, 0);
+  }
+}
+
+[data-hiw-shown="true"] .lx-hiw-float {
+  animation: lx-hiw-idle-float 3.5s ease-in-out infinite;
+  animation-delay: 850ms;
+}
+
+[data-offscreen="true"] .lx-hiw-float,
+[data-offscreen="true"].lx-hiw-float {
+  animation-play-state: paused;
+}
+
+.lx-hiw-connector {
+  opacity: 0;
+  transition: opacity 760ms var(--ease) 160ms;
+}
+
+.lx-hiw-connector[data-shown="true"] {
+  opacity: 1;
+}
+
 /* Strict Reduced Motion Support */
 @media (prefers-reduced-motion: reduce) {
   html {
@@ -887,7 +984,12 @@
   .lx-at-squiggle-path,
   .lx-at-flip-char,
   .lx-at-split-left,
-  .lx-at-split-right {
+  .lx-at-split-right,
+  .lx-hiw-piece,
+  .lx-hiw-bar,
+  .lx-hiw-tick,
+  .lx-hiw-badge,
+  .lx-hiw-connector {
     opacity: 1 !important;
     transform: none !important;
     filter: none !important;
@@ -904,7 +1006,8 @@
   .lx-loader-tide,
   .lx-loader-bar,
   .lx-loader-dot,
-  .lx-car-sweep {
+  .lx-car-sweep,
+  .lx-hiw-float {
     animation: none !important;
   }
 

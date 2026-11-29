@@ -70,23 +70,30 @@ export default function Hero() {
   const readyAttr = heroReady ? 'true' : 'false';
 
   return (
-    <section className="lx-band-dark relative overflow-x-clip transition-colors duration-500">
-      <GraffitiLayer variant="heroShowcase" surface="dark" words={['AUCTIONS', 'EXPORTS']} />
+    <section className="lx-hero-band relative overflow-x-clip transition-colors duration-300">
+      <GraffitiLayer
+        variant="heroShowcase"
+        surface="dark"
+        words={['AUCTIONS', 'EXPORTS']}
+        className="!opacity-0 dark:!opacity-[0.03] transition-opacity duration-300"
+      />
 
-      {/* Studio Backdrop & Radial Spotlight */}
+      {/* Studio Backdrop & Radial Spotlight (dark mode only; pure #FFFFFF in light mode) */}
       <div
         data-ready={readyAttr}
         className="lx-hero-bg pointer-events-none absolute inset-0 z-0 overflow-hidden"
       >
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'radial-gradient(ellipse 68% 54% at 68% 32%, rgba(0, 0, 0, 0.96) 0%, rgba(9, 9, 11, 0.45) 58%, transparent 100%)',
-          }}
-        />
-        <BreathOrb className="absolute -top-24 right-[-8%] h-[48vw] w-[48vw] max-h-[620px] max-w-[620px] opacity-40" />
-        <BreathOrb className="absolute top-[22%] left-[-12%] h-[34vw] w-[34vw] max-h-[460px] max-w-[460px] opacity-30" />
+        <div className="absolute inset-0 opacity-0 dark:opacity-100 transition-opacity duration-300">
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(ellipse 68% 54% at 68% 32%, rgba(0, 0, 0, 0.96) 0%, rgba(9, 9, 11, 0.45) 58%, transparent 100%)',
+            }}
+          />
+          <BreathOrb className="absolute -top-24 right-[-8%] h-[48vw] w-[48vw] max-h-[620px] max-w-[620px] opacity-40" />
+          <BreathOrb className="absolute top-[22%] left-[-12%] h-[34vw] w-[34vw] max-h-[460px] max-w-[460px] opacity-30" />
+        </div>
       </div>
 
       {/* Sticky Scroll Scene Track */}
@@ -185,7 +192,7 @@ export default function Hero() {
               <div className="lx-hero-scroll-copy order-5 lg:col-span-5 lg:col-start-1 lg:row-start-4 flex flex-wrap items-center gap-3.5 pt-1">
                 <a
                   href="#contact"
-                  className="lx-pill-btn bg-[var(--accent)] text-[var(--accent-ink)] shadow-[0_14px_34px_-12px_rgba(43,89,255,0.55)] hover:opacity-92"
+                  className="lx-pill-btn bg-[var(--accent)] text-[var(--accent-ink)] shadow-[0_14px_34px_-12px_rgba(43,89,255,0.35)] dark:shadow-[0_14px_34px_-12px_rgba(43,89,255,0.55)] hover:opacity-92"
                 >
                   Get a Free Quote
                 </a>

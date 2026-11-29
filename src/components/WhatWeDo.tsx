@@ -1,17 +1,21 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { ShieldCheck, CreditCard, Ship, MessageSquare } from 'lucide-react';
 import cargoContainersImg from '../assets/cargo-containers.jpg';
 import carPartsImg from '../assets/images/car_parts_accessories_1792921764930.jpg';
 import AnimatedText from './ui/AnimatedText';
 import Reveal from './ui/Reveal';
 import GraffitiLayer from './ui/GraffitiLayer';
+import { StepConnectorSvg, StepIllustrationCluster, StepId } from './ui/HowItWorksIllustrations';
+import { prefersReducedMotion } from '../motion/scrollEngine';
 import gsap from 'gsap';
 
 export default function WhatWeDo() {
   const sectionRef = useRef<HTMLElement>(null);
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const hiwGridRef = useRef<HTMLDivElement | null>(null);
+  const hiwCardRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [focusedIndex, setFocusedIndex] = useState<number>(0);
+  const [hiwShown, setHiwShown] = useState<boolean>(() => prefersReducedMotion());
 
   const mainCards = [
     {
@@ -45,36 +49,62 @@ export default function WhatWeDo() {
 
   const defaultTilts = [2.5, -2.5, 2.5, -2.5];
 
-  const steps = [
+  const steps: {
+    num: StepId;
+    title: string;
+    detailPrefix?: string;
+    detail: string;
+    tiltClass: string;
+  }[] = [
     {
       num: '01',
       title: 'Tell Us',
       detail: 'Send the car or part you want.',
-      icon: MessageSquare,
       tiltClass: 'rotate-[1.5deg]',
     },
     {
       num: '02',
       title: 'We Check It',
-      detail: '150+ point inspection, full HD photos.',
-      icon: ShieldCheck,
+      detailPrefix: '150+',
+      detail: ' point inspection, full HD photos.',
       tiltClass: 'rotate-[-1.5deg]',
     },
     {
       num: '03',
       title: 'You Pay',
       detail: 'Flexible plans. We handle customs papers.',
-      icon: CreditCard,
       tiltClass: 'rotate-[1.5deg]',
     },
     {
       num: '04',
       title: 'We Deliver',
       detail: 'Container shipping, port clearance, live tracking.',
-      icon: Ship,
       tiltClass: 'rotate-[-1.5deg]',
     },
   ];
+
+  useEffect(() => {
+    if (hiwShown || prefersReducedMotion()) {
+      setHiwShown(true);
+      return;
+    }
+    const el = hiwGridRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setHiwShown(true);
+      return;
+    }
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setHiwShown(true);
+          obs.disconnect();
+        }
+      },
+      { rootMargin: '-6% 0px', threshold: 0.1 }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [hiwShown]);
 
   useEffect(() => {
     const cards = cardRefs.current.filter(Boolean) as HTMLDivElement[];
@@ -278,28 +308,66 @@ export default function WhatWeDo() {
             </span>
           </div>
 
-          <div className="lx-perspective grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div
+            ref={hiwGridRef}
+            className="lx-perspective relative grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
+          >
+            <StepConnectorSvg
+              containerRef={hiwGridRef}
+              anchorRefs={hiwCardRefs}
+              stepCount={steps.length}
+              shown={hiwShown}
+            />
             {steps.map((step, idx) => {
-              const StepIcon = step.icon;
+              const textBaseDelay = idx * 70 + 180;
               return (
-                <Reveal key={step.num} variant="isometric" col={idx}>
+                <Reveal key={step.num} variant="isometric" col={idx} className="relative z-10">
                   <div
+                    ref={(el) => {
+                      hiwCardRefs.current[idx] = el;
+                    }}
                     className={`lx-card p-5 flex items-start gap-3 transition-transform duration-300 ${step.tiltClass} hover:rotate-0 hover:scale-[1.02]`}
                   >
-                    <div className="w-9 h-9 rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0 mt-0.5">
-                      <StepIcon size={16} />
-                    </div>
+                    <StepIllustrationCluster
+                      stepId={step.num}
+                      stepIndex={idx}
+                      size="compact"
+                      shown={hiwShown}
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 mb-1">
                         <span className="font-mono text-xs font-bold tracking-wider text-[var(--accent)]">
-                          {step.num}
+                          <AnimatedText
+                            text={step.num}
+                            variant="tracking-expanding"
+                            delay={textBaseDelay}
+                            className="!inline"
+                          />
                         </span>
                         <h4 className="font-serif text-sm font-normal text-[var(--ink)] truncate">
-                          {step.title}
+                          <AnimatedText
+                            text={step.title}
+                            variant="word-stagger"
+                            delay={textBaseDelay + 40}
+                            className="!inline"
+                          />
                         </h4>
                       </div>
                       <p className="text-xs leading-relaxed text-[var(--ink-2)]">
-                        {step.detail}
+                        {step.detailPrefix && (
+                          <AnimatedText
+                            text={step.detailPrefix}
+                            variant="zoom-reveal"
+                            delay={textBaseDelay + 90}
+                            className="!inline"
+                          />
+                        )}
+                        <AnimatedText
+                          text={step.detail}
+                          variant="blur-in"
+                          delay={textBaseDelay + 110}
+                          className="!inline"
+                        />
                       </p>
                     </div>
                   </div>

@@ -328,7 +328,7 @@ export default function HeroSearchWidget() {
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
                 placeholder="VIN, lot number, make or model (e.g. 2021 RX 350, WBAVL...)"
-                className="w-full min-h-[48px] px-4 pl-11 text-sm sm:text-base rounded-2xl border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] placeholder:text-[var(--ink-2)]/60 outline-none font-medium focus:border-[var(--accent)] transition-colors"
+                className="w-full min-h-[48px] px-4 pl-11 text-sm sm:text-base rounded-2xl border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] placeholder:text-[var(--ink-2)]/80 outline-none font-medium focus:border-[var(--accent)] transition-colors"
               />
               <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-[var(--ink-2)]" />
               {keyword && (
