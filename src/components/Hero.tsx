@@ -70,7 +70,7 @@ export default function Hero() {
   const readyAttr = heroReady ? 'true' : 'false';
 
   return (
-    <section className="lx-hero-band relative overflow-x-clip transition-colors duration-300">
+    <section className="lx-hero-band lx-band-dark dark relative overflow-x-clip transition-colors duration-300">
       <GraffitiLayer
         variant="heroShowcase"
         surface="dark"
