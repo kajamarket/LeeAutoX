@@ -369,6 +369,7 @@ interface HoverVideoProps {
   desired: SystemId | null;
   mode: HoverPhase;
   reduced: boolean;
+  hidePreview?: boolean;
   onNeutral?: (neutral: boolean) => void;
   onFallbackChange?: (failed: boolean) => void;
 }
@@ -377,14 +378,15 @@ export default function HoverVideo({
   desired,
   mode,
   reduced,
+  hidePreview = false,
   onNeutral,
   onFallbackChange,
 }: HoverVideoProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const stateRef = useRef({ desired, mode, reduced, onNeutral, onFallbackChange });
+  const stateRef = useRef({ desired, mode, reduced, hidePreview, onNeutral, onFallbackChange });
   const reconcileRef = useRef<() => void>(() => {});
 
-  stateRef.current = { desired, mode, reduced, onNeutral, onFallbackChange };
+  stateRef.current = { desired, mode, reduced, hidePreview, onNeutral, onFallbackChange };
 
   useEffect(() => {
     const surface = canvasRef.current;
@@ -495,7 +497,7 @@ export default function HoverVideo({
         return;
       }
 
-      if (props.mode === 'detail' || props.reduced) {
+      if (props.mode === 'detail' || props.reduced || props.hidePreview) {
         stop();
         settled = null;
         frozen = false;
@@ -613,7 +615,7 @@ export default function HoverVideo({
 
   useEffect(() => {
     reconcileRef.current();
-  }, [desired, mode, reduced]);
+  }, [desired, mode, reduced, hidePreview]);
 
   return <canvas ref={canvasRef} className="hover-video" aria-hidden="true" />;
 }

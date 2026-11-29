@@ -10,12 +10,7 @@ import React, {
 import { ArrowLeft, ArrowUpRight, Plus, X } from 'lucide-react';
 import AppearanceMenu from './AppearanceMenu';
 import HoverVideo, { type HoverPhase } from './HoverVideo';
-import {
-  appearanceOptions,
-  baseExterior,
-  canUseHotspot,
-  type AppearanceMode,
-} from './appearance';
+import { appearanceOptions, baseExterior, type AppearanceMode } from './appearance';
 import { SYSTEMS, SYSTEM_IDS, type SystemId } from './systems';
 import './veyra.css';
 
@@ -38,29 +33,32 @@ type ReelStep =
   | { kind: 'wheels'; optionId: string; duration: number }
   | { kind: 'close-appearance'; duration: number }
   | { kind: 'system-hover'; system: SystemId; duration: number }
+  | { kind: 'system-hover-close'; duration: number }
   | { kind: 'system-detail'; system: SystemId; duration: number }
   | { kind: 'system-return'; system: SystemId; duration: number };
 
 const REEL_SEQUENCE: ReelStep[] = [
-  { kind: 'rest', duration: 2400 },
-  // Tour Paint finishes smoothly (>=950ms crossfade, unhurried pace)
+  { kind: 'rest', duration: 2200 },
+  // Tour Paint finishes smoothly
   { kind: 'paint', optionId: 'electric', duration: 2200 },
   { kind: 'paint', optionId: 'lime', duration: 1900 },
   { kind: 'paint', optionId: 'sky', duration: 1900 },
   { kind: 'paint', optionId: 'graphite', duration: 2100 },
-  { kind: 'close-appearance', duration: 1500 },
+  { kind: 'close-appearance', duration: 1400 },
   // Tour Wheel designs smoothly
-  { kind: 'wheels', optionId: 'aero', duration: 2600 },
-  { kind: 'wheels', optionId: 'forged', duration: 2600 },
-  { kind: 'close-appearance', duration: 1500 },
-  // Tour Electric Drive: hood hover video -> cutaway zoom/crossfade -> return
-  { kind: 'system-hover', system: 'drive', duration: 1800 },
-  { kind: 'system-detail', system: 'drive', duration: 5400 },
-  { kind: 'system-return', system: 'drive', duration: 2000 },
-  // Tour Battery: battery hover video -> cutaway zoom/crossfade -> return
-  { kind: 'system-hover', system: 'battery', duration: 1800 },
-  { kind: 'system-detail', system: 'battery', duration: 5400 },
-  { kind: 'system-return', system: 'battery', duration: 2000 },
+  { kind: 'wheels', optionId: 'aero', duration: 2500 },
+  { kind: 'wheels', optionId: 'forged', duration: 2500 },
+  { kind: 'close-appearance', duration: 1400 },
+  // Tour Hood (Electric Drive): open -> hold ~2s -> close -> detail cutaway -> return
+  { kind: 'system-hover', system: 'drive', duration: 3400 },
+  { kind: 'system-hover-close', duration: 1850 },
+  { kind: 'system-detail', system: 'drive', duration: 4800 },
+  { kind: 'system-return', system: 'drive', duration: 1800 },
+  // Tour Battery: open -> hold ~2s -> close -> detail cutaway -> return
+  { kind: 'system-hover', system: 'battery', duration: 3400 },
+  { kind: 'system-hover-close', duration: 1850 },
+  { kind: 'system-detail', system: 'battery', duration: 4800 },
+  { kind: 'system-return', system: 'battery', duration: 1800 },
 ];
 
 const ALL_PRELOAD_IMAGES = Array.from(
@@ -74,7 +72,11 @@ const ALL_PRELOAD_IMAGES = Array.from(
 
 const IDLE_RESUME_MS = 5000;
 
-export default function VeyraHeroCar() {
+interface VeyraHeroCarProps {
+  onCarLayerHiddenChange?: (hidden: boolean) => void;
+}
+
+export default function VeyraHeroCar({ onCarLayerHiddenChange }: VeyraHeroCarProps) {
   const [ready, setReady] = useState(false);
   const [reduced, setReduced] = useState(false);
   const [isInView, setIsInView] = useState(true);
@@ -86,11 +88,11 @@ export default function VeyraHeroCar() {
   const [phase, setPhase] = useState<HoverPhase>('overview');
   const [selectedSystem, setSelectedSystem] = useState<SystemId>('drive');
   const [detailVisible, setDetailVisible] = useState(false);
-  const [activeAnnotation, setActiveAnnotation] = useState<number | null>(null);
+  const [carLayerHidden, setCarLayerHidden] = useState(false);
 
-  // Hover & keyboard preview state for Drive / Battery
+  // Hover, panel toggle & keyboard preview state for Hood (Drive) / Battery
   const [hoveredSystem, setHoveredSystem] = useState<SystemId | null>(null);
-  const [neutral, setNeutral] = useState(true);
+  const [panelHoverSystem, setPanelHoverSystem] = useState<SystemId | null>(null);
   const [videoFallback, setVideoFallback] = useState(false);
 
   // Paint & Wheels appearance state
@@ -116,7 +118,6 @@ export default function VeyraHeroCar() {
   const phaseLockRef = useRef(false);
   const transitionTokenRef = useRef(0);
   const selectedSystemRef = useRef<SystemId>(selectedSystem);
-  const neutralRef = useRef(neutral);
   const appearanceRef = useRef<AppearanceMode | null>(appearance);
   const appearancePinnedRef = useRef(appearancePinned);
   const appearanceClosingRef = useRef(appearanceClosing);
@@ -127,9 +128,9 @@ export default function VeyraHeroCar() {
   const optionLoadsRef = useRef<Set<string>>(new Set());
 
   const revealTimerRef = useRef<number | undefined>(undefined);
+  const carVisibilityTimerRef = useRef<number | undefined>(undefined);
   const phaseTimerRef = useRef<number | undefined>(undefined);
   const appearanceTimerRef = useRef<number | undefined>(undefined);
-  const leaveTimerRef = useRef<number | undefined>(undefined);
   const reelTimerRef = useRef<number | undefined>(undefined);
   const idleTimerRef = useRef<number | undefined>(undefined);
 
@@ -150,10 +151,6 @@ export default function VeyraHeroCar() {
   useEffect(() => {
     selectedSystemRef.current = selectedSystem;
   }, [selectedSystem]);
-
-  useEffect(() => {
-    neutralRef.current = neutral;
-  }, [neutral]);
 
   useEffect(() => {
     appearanceRef.current = appearance;
@@ -179,11 +176,15 @@ export default function VeyraHeroCar() {
     failedOptionsRef.current = failedOptions;
   }, [failedOptions]);
 
+  useEffect(() => {
+    onCarLayerHiddenChange?.(carLayerHidden);
+  }, [carLayerHidden, onCarLayerHiddenChange]);
+
   const clearAllTimers = useCallback(() => {
     window.clearTimeout(revealTimerRef.current);
+    window.clearTimeout(carVisibilityTimerRef.current);
     window.clearTimeout(phaseTimerRef.current);
     window.clearTimeout(appearanceTimerRef.current);
-    window.clearTimeout(leaveTimerRef.current);
     window.clearTimeout(reelTimerRef.current);
     window.clearTimeout(idleTimerRef.current);
   }, []);
@@ -317,13 +318,53 @@ export default function VeyraHeroCar() {
     setSwapTick((tick) => tick + 1);
   }, []);
 
+  const closeAppearanceState = useCallback(
+    (restoreFocus = false, afterClose?: () => void) => {
+      const currentMode = appearanceRef.current;
+      if (!currentMode) {
+        afterClose?.();
+        return;
+      }
+
+      window.clearTimeout(appearanceTimerRef.current);
+      setAppearanceClosing(true);
+
+      appearanceTimerRef.current = window.setTimeout(
+        () => {
+          autoplayOwnedAppearanceRef.current = false;
+          setAppearance(null);
+          setAppearancePinned(false);
+          setAppearanceClosing(false);
+          setPreviousImage(baseExterior);
+          setAppearanceImage(baseExterior);
+          setSwapTick(0);
+
+          if (restoreFocus) {
+            const isRecentTouch = Date.now() - lastTouchActionRef.current < 1500;
+            if (!isRecentTouch) {
+              suppressFocusRef.current = true;
+              appearanceButtonsRef.current[currentMode]?.focus({ preventScroll: true });
+              suppressFocusRef.current = false;
+            } else {
+              focusInsideScopeRef.current = false;
+            }
+          }
+          afterClose?.();
+        },
+        reduced ? 0 : 220
+      );
+    },
+    [reduced]
+  );
+
   const scheduleIdleResume = useCallback(() => {
     window.clearTimeout(idleTimerRef.current);
     idleTimerRef.current = window.setTimeout(() => {
       const hasKeyboardFocus = Boolean(scopeRef.current?.querySelector(':focus-visible'));
-      // Never resume while pointer/keyboard focus is inside, in detail, or with a user-opened menu
+      // Keep autoplay paused while pointer/focus is inside stage+panel, while in detail, or while user panel is open
       if (
         pointerInsideScopeRef.current ||
+        focusInsideScopeRef.current ||
         hasKeyboardFocus ||
         phaseRef.current !== 'overview' ||
         appearancePinnedRef.current ||
@@ -335,12 +376,11 @@ export default function VeyraHeroCar() {
       if (appearanceRef.current && autoplayOwnedAppearanceRef.current) {
         closeAppearanceState(false);
       }
-      focusInsideScopeRef.current = false;
       setHoveredSystem(null);
-      setActiveAnnotation(null);
+      setPanelHoverSystem(null);
       setUserInteracting(false);
     }, IDLE_RESUME_MS);
-  }, []);
+  }, [closeAppearanceState]);
 
   const engageUserControl = useCallback(
     (scheduleIdleAfter = false) => {
@@ -348,6 +388,10 @@ export default function VeyraHeroCar() {
       window.clearTimeout(idleTimerRef.current);
       setAutoplayVisualSystem(null);
       setAutoplayHighlightHotspot(null);
+      // Hand off autoplay-owned Paint/Wheels cleanly without keeping autoplay ownership
+      if (autoplayOwnedAppearanceRef.current) {
+        autoplayOwnedAppearanceRef.current = false;
+      }
       setUserInteracting(true);
       if (scheduleIdleAfter) {
         scheduleIdleResume();
@@ -356,25 +400,26 @@ export default function VeyraHeroCar() {
     [scheduleIdleResume]
   );
 
-  // Open Paint or Wheels (blocks & disables Drive/Battery)
+  // Open Paint or Wheels drawer in unified panel
   const openAppearanceState = useCallback(
-    (mode: AppearanceMode, options?: { fromAutoplay?: boolean; forceSwitch?: boolean }) => {
+    (mode: AppearanceMode, options?: { fromAutoplay?: boolean; pin?: boolean }) => {
       const fromAutoplay = options?.fromAutoplay ?? false;
-      const forceSwitch = options?.forceSwitch ?? false;
+      const pin = options?.pin ?? false;
 
       if (phaseRef.current !== 'overview' || phaseLockRef.current) return;
-      if (!forceSwitch && !canUseHotspot(appearanceRef.current, mode, appearanceClosingRef.current)) {
-        return;
-      }
 
-      window.clearTimeout(leaveTimerRef.current);
       window.clearTimeout(appearanceTimerRef.current);
       setAppearanceClosing(false);
       setHoveredSystem(null);
+      setPanelHoverSystem(null);
       setAutoplayVisualSystem(null);
       autoplayOwnedAppearanceRef.current = fromAutoplay;
 
-      if (appearanceRef.current === mode && !appearanceClosingRef.current) return;
+      if (pin) {
+        setAppearancePinned(true);
+      }
+
+      if (appearanceRef.current === mode) return;
 
       const defaultOption = appearanceOptions[mode][0];
       setAppearance(mode);
@@ -386,50 +431,16 @@ export default function VeyraHeroCar() {
     []
   );
 
-  const closeAppearanceState = useCallback(
-    (restoreFocus = false) => {
-      const currentMode = appearanceRef.current;
-      if (!currentMode || appearanceClosingRef.current) return;
-
-      window.clearTimeout(leaveTimerRef.current);
-      window.clearTimeout(appearanceTimerRef.current);
-      setAppearanceClosing(true);
-      setHoveredSystem(null);
-      autoplayOwnedAppearanceRef.current = false;
-
-      appearanceTimerRef.current = window.setTimeout(
-        () => {
-          setAppearance(null);
-          setAppearancePinned(false);
-          setAppearanceClosing(false);
-          setPreviousImage(baseExterior);
-          setAppearanceImage(baseExterior);
-          setSwapTick(0);
-
-          if (restoreFocus) {
-            suppressFocusRef.current = true;
-            appearanceButtonsRef.current[currentMode]?.focus({ preventScroll: true });
-            suppressFocusRef.current = false;
-          }
-          if (!pointerInsideScopeRef.current && !focusInsideScopeRef.current) {
-            scheduleIdleResume();
-          }
-        },
-        reduced ? 0 : 260
-      );
-    },
-    [reduced, scheduleIdleResume]
-  );
-
   const selectAppearanceOption = useCallback(
     (mode: AppearanceMode, id: string, pinByUser: boolean) => {
       const option = appearanceOptions[mode].find((item) => item.id === id);
-      if (!option || !loadedOptionsRef.current.has(option.image)) return;
+      if (!option || failedOptionsRef.current.has(option.image)) return;
 
       if (pinByUser) {
-        if (!neutralRef.current) return;
         autoplayOwnedAppearanceRef.current = false;
         setAppearancePinned(true);
+        setHoveredSystem(null);
+        setPanelHoverSystem(null);
       }
       setOptionId(id);
       setActiveImageSmooth(option.image);
@@ -440,41 +451,83 @@ export default function VeyraHeroCar() {
   // State machine transition: overview -> entering -> detail -> returning -> overview
   const transitionSystem = useCallback(
     (id: SystemId, returning = false, fromAutoplay = false) => {
-      if (appearanceRef.current || appearanceClosingRef.current) return;
       if (phaseLockRef.current || !ready) return;
       if (!returning && phaseRef.current !== 'overview') return;
       if (returning && phaseRef.current !== 'detail') return;
+
+      // Close any open appearance drawer cleanly when entering detail
+      if (!returning && appearanceRef.current) {
+        window.clearTimeout(appearanceTimerRef.current);
+        setAppearance(null);
+        setAppearancePinned(false);
+        setAppearanceClosing(false);
+        setPreviousImage(baseExterior);
+        setAppearanceImage(baseExterior);
+        setSwapTick(0);
+      }
 
       phaseLockRef.current = true;
       const token = ++transitionTokenRef.current;
 
       setSelectedSystem(id);
       setHoveredSystem(null);
+      setPanelHoverSystem(null);
       setAutoplayVisualSystem(null);
-      setActiveAnnotation(null);
       setPhase(returning ? 'returning' : 'entering');
 
-      const revealDelay = reduced ? 0 : 350;
-      const settleDelay = reduced ? 0 : 1350;
-
       window.clearTimeout(revealTimerRef.current);
+      window.clearTimeout(carVisibilityTimerRef.current);
       window.clearTimeout(phaseTimerRef.current);
 
-      revealTimerRef.current = window.setTimeout(() => {
-        if (transitionTokenRef.current !== token) return;
-        setDetailVisible(!returning);
-      }, revealDelay);
+      if (!returning) {
+        // 1. Fade out car layer completely (0..340ms) BEFORE cutaway fades in (380ms+)
+        setCarLayerHidden(true);
+        setDetailVisible(false);
 
-      phaseTimerRef.current = window.setTimeout(() => {
-        if (transitionTokenRef.current !== token) return;
-        phaseLockRef.current = false;
-        setPhase(returning ? 'overview' : 'detail');
-        setDetailVisible(!returning);
+        const revealDelay = reduced ? 0 : 380;
+        const settleDelay = reduced ? 0 : 1250;
 
-        if (!fromAutoplay) {
-          window.setTimeout(() => {
-            if (transitionTokenRef.current !== token) return;
-            if (returning) {
+        revealTimerRef.current = window.setTimeout(() => {
+          if (transitionTokenRef.current !== token) return;
+          setDetailVisible(true);
+        }, revealDelay);
+
+        phaseTimerRef.current = window.setTimeout(() => {
+          if (transitionTokenRef.current !== token) return;
+          phaseLockRef.current = false;
+          setPhase('detail');
+          setDetailVisible(true);
+          if (!fromAutoplay) {
+            window.setTimeout(() => {
+              if (transitionTokenRef.current === token) {
+                backButtonRef.current?.focus({ preventScroll: true });
+              }
+            }, 0);
+          }
+        }, settleDelay);
+      } else {
+        // 2. Fade out cutaway completely (0..380ms) BEFORE car layer fades back in (420ms+)
+        setDetailVisible(false);
+        setCarLayerHidden(true);
+
+        const carRestoreDelay = reduced ? 0 : 420;
+        const settleDelay = reduced ? 0 : 1250;
+
+        carVisibilityTimerRef.current = window.setTimeout(() => {
+          if (transitionTokenRef.current !== token) return;
+          setCarLayerHidden(false);
+        }, carRestoreDelay);
+
+        phaseTimerRef.current = window.setTimeout(() => {
+          if (transitionTokenRef.current !== token) return;
+          phaseLockRef.current = false;
+          setPhase('overview');
+          setDetailVisible(false);
+          setCarLayerHidden(false);
+
+          if (!fromAutoplay) {
+            window.setTimeout(() => {
+              if (transitionTokenRef.current !== token) return;
               const isRecentTouch = Date.now() - lastTouchActionRef.current < 1500;
               if (!isRecentTouch) {
                 suppressFocusRef.current = true;
@@ -484,12 +537,10 @@ export default function VeyraHeroCar() {
                 focusInsideScopeRef.current = false;
               }
               scheduleIdleResume();
-            } else {
-              backButtonRef.current?.focus({ preventScroll: true });
-            }
-          }, 0);
-        }
-      }, settleDelay);
+            }, 0);
+          }
+        }, settleDelay);
+      }
     },
     [ready, reduced, scheduleIdleResume]
   );
@@ -505,7 +556,33 @@ export default function VeyraHeroCar() {
     [engageUserControl, transitionSystem]
   );
 
-  // Escape returns from detail view or closes appearance menu
+  // Dismiss pinned panel on true outside click/tap (never inside stage+panel region)
+  useEffect(() => {
+    const onDocumentPointerDown = (event: PointerEvent) => {
+      const scope = scopeRef.current;
+      if (!scope) return;
+      if (scope.contains(event.target as Node | null)) return;
+
+      pointerInsideScopeRef.current = false;
+      focusInsideScopeRef.current = false;
+      setHoveredSystem(null);
+      setPanelHoverSystem(null);
+
+      if (appearanceRef.current) {
+        setAppearancePinned(false);
+        closeAppearanceState(false, () => {
+          if (phaseRef.current === 'overview') scheduleIdleResume();
+        });
+      } else if (phaseRef.current === 'overview') {
+        scheduleIdleResume();
+      }
+    };
+
+    document.addEventListener('pointerdown', onDocumentPointerDown);
+    return () => document.removeEventListener('pointerdown', onDocumentPointerDown);
+  }, [closeAppearanceState, scheduleIdleResume]);
+
+  // Escape returns from detail view or closes open panel / hood preview
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
@@ -513,34 +590,42 @@ export default function VeyraHeroCar() {
         engageUserControl(false);
         setAppearancePinned(false);
         closeAppearanceState(true);
+      } else if (panelHoverSystem || hoveredSystem) {
+        engageUserControl(false);
+        setPanelHoverSystem(null);
+        setHoveredSystem(null);
       } else if (phaseRef.current === 'detail') {
         returnToOverview(true);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [closeAppearanceState, engageUserControl, returnToOverview]);
+  }, [closeAppearanceState, engageUserControl, hoveredSystem, panelHoverSystem, returnToOverview]);
 
-  // Autoplay eligibility (never runs during user detail state or while a user menu is open)
+  // Autoplay eligibility: paused while user interacts, panel is open, or pointer/focus is inside
   const canRunAutoplaySession =
-    ready && !reduced && isInView && isPageVisible && !userInteracting && !appearancePinned;
+    ready &&
+    !reduced &&
+    isInView &&
+    isPageVisible &&
+    !userInteracting &&
+    !appearancePinned &&
+    !(appearance !== null && !autoplayOwnedAppearanceRef.current);
 
   const isAutoplayActive = canRunAutoplaySession;
   const showControls = !isAutoplayActive;
 
-  // Continuous unhurried tour across Paint, Wheels, Electric Drive, and Battery
+  // Continuous unhurried tour across Paint, Wheels, Hood open/close, Drive cutaway, Battery open/close, Battery cutaway
   useEffect(() => {
     if (!canRunAutoplaySession) {
       window.clearTimeout(reelTimerRef.current);
       return;
     }
 
-    // Never start or resume autoplay while a user-opened menu is open
     if (appearanceRef.current && !autoplayOwnedAppearanceRef.current) {
       return;
     }
 
-    // If an automated detail view was interrupted by scroll/tab hide, return smoothly to overview first
     if (phaseRef.current === 'detail' && !phaseLockRef.current) {
       transitionSystem(selectedSystemRef.current, true, true);
     }
@@ -577,7 +662,7 @@ export default function VeyraHeroCar() {
           return;
         }
         if (appearanceRef.current !== mode || appearanceClosingRef.current) {
-          openAppearanceState(mode, { fromAutoplay: true, forceSwitch: true });
+          openAppearanceState(mode, { fromAutoplay: true });
         }
         setAutoplayHighlightHotspot(mode);
         selectAppearanceOption(mode, step.optionId, false);
@@ -598,6 +683,13 @@ export default function VeyraHeroCar() {
         }
         setAutoplayHighlightHotspot(step.system);
         setAutoplayVisualSystem(step.system);
+        reelTimerRef.current = window.setTimeout(runStep, step.duration);
+        return;
+      }
+
+      if (step.kind === 'system-hover-close') {
+        setAutoplayHighlightHotspot(null);
+        setAutoplayVisualSystem(null);
         reelTimerRef.current = window.setTimeout(runStep, step.duration);
         return;
       }
@@ -630,52 +722,47 @@ export default function VeyraHeroCar() {
     transitionSystem,
   ]);
 
-  // If user resumes from detail/menu pause later, never leave reel mid-detail
-  useEffect(() => {
-    if (isInView && isPageVisible && !userInteracting && phase !== 'overview' && !phaseLockRef.current) {
-      // No-op while autoplay owns detail; handled inside reel loop
-    }
-  }, [isInView, isPageVisible, phase, userInteracting]);
-
   const currentSystem = SYSTEMS[selectedSystem];
-  const systemControlDisabled =
-    phase !== 'overview' || Boolean(appearance) || appearanceClosing;
+  const systemControlDisabled = phase !== 'overview';
+  const activeSystemPreview = panelHoverSystem || hoveredSystem;
 
-  // Decide which system HoverVideo should seek toward:
-  // Manual hover/focus preview OR autoplay system-hover OR fallback still preview
+  // Decide which system HoverVideo should display
   const desiredHoverSystem: SystemId | null =
-    appearance || appearanceClosing
+    appearance && !appearanceClosing
       ? null
-      : hoveredSystem || (!userInteracting ? autoplayVisualSystem : null);
+      : activeSystemPreview || (!userInteracting ? autoplayVisualSystem : null);
 
-  // Paint & Wheels hotspots are blocked/disabled while user previews or inspects Drive/Battery
-  const systemBlockingAppearance =
-    phase !== 'overview' || Boolean(hoveredSystem) || !neutral;
+  const showAppearanceVisual = Boolean(appearance && !appearanceClosing && !activeSystemPreview);
+  const reserveMobileSpace =
+    phase === 'overview'
+      ? showControls && appearance && !appearanceClosing
+        ? 'pb-[212px] lg:pb-[156px]'
+        : 'pb-[78px] lg:pb-[64px]'
+      : 'pb-0';
 
-  const showAppearanceVisual = Boolean(appearance && neutral && !appearanceClosing);
-  const reserveMobileSpace = showControls && Boolean(appearance);
-
-  // Scope pointer/focus/key handlers pause autoplay immediately and show controls
+  // Unified scope interaction handlers (stage + docked panel as one region)
   function handleScopePointerEnter(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerType === 'touch') return;
     pointerInsideScopeRef.current = true;
-    if (event.pointerType !== 'touch') {
-      engageUserControl(false);
-    }
+    engageUserControl(false);
   }
 
   function handleScopePointerLeave(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.pointerType === 'touch') return;
     pointerInsideScopeRef.current = false;
     setHoveredSystem(null);
+    setPanelHoverSystem(null);
 
     if (appearanceRef.current && !appearancePinnedRef.current) {
-      window.clearTimeout(leaveTimerRef.current);
-      leaveTimerRef.current = window.setTimeout(() => {
-        closeAppearanceState(false);
-      }, 140);
+      closeAppearanceState(false, () => {
+        if (phaseRef.current === 'overview' && !focusInsideScopeRef.current) {
+          scheduleIdleResume();
+        }
+      });
+      return;
     }
 
-    if (phaseRef.current === 'overview' && !appearancePinnedRef.current) {
+    if (phaseRef.current === 'overview' && !appearancePinnedRef.current && !appearanceRef.current) {
       scheduleIdleResume();
     }
   }
@@ -683,8 +770,10 @@ export default function VeyraHeroCar() {
   function handleScopePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.pointerType === 'touch') {
       lastTouchActionRef.current = Date.now();
+      engageUserControl(true);
+    } else {
+      engageUserControl(false);
     }
-    engageUserControl(event.pointerType === 'touch');
   }
 
   function handleScopeFocusCapture() {
@@ -698,10 +787,18 @@ export default function VeyraHeroCar() {
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
       focusInsideScopeRef.current = false;
       setHoveredSystem(null);
+      setPanelHoverSystem(null);
+
       if (appearanceRef.current && !appearancePinnedRef.current) {
-        closeAppearanceState(false);
+        closeAppearanceState(false, () => {
+          if (phaseRef.current === 'overview' && !pointerInsideScopeRef.current) {
+            scheduleIdleResume();
+          }
+        });
+        return;
       }
-      if (phaseRef.current === 'overview' && !appearancePinnedRef.current) {
+
+      if (phaseRef.current === 'overview' && !appearancePinnedRef.current && !appearanceRef.current) {
         scheduleIdleResume();
       }
     }
@@ -719,6 +816,8 @@ export default function VeyraHeroCar() {
       event.preventDefault();
       engageUserControl(false);
       if (!systemControlDisabled) {
+        if (appearanceRef.current) closeAppearanceState(false);
+        setPanelHoverSystem(null);
         setHoveredSystem((prev) => (prev === id ? null : id));
       }
     }
@@ -733,8 +832,13 @@ export default function VeyraHeroCar() {
 
     engageUserControl(isTouchTap);
 
+    if (appearanceRef.current) {
+      closeAppearanceState(false);
+    }
+
     // Touch behavior: first tap acts as hover preview, second tap on same hotspot opens detail
     if (isTouchTap && hoveredSystem !== id) {
+      setPanelHoverSystem(null);
       setHoveredSystem(id);
       return;
     }
@@ -742,12 +846,35 @@ export default function VeyraHeroCar() {
     transitionSystem(id, false, false);
   }
 
+  function handleDockSelectMode(mode: AppearanceMode) {
+    engageUserControl(false);
+    setHoveredSystem(null);
+    setPanelHoverSystem(null);
+    if (appearance === mode && appearancePinned) {
+      setAppearancePinned(false);
+      closeAppearanceState(false);
+    } else {
+      openAppearanceState(mode, { fromAutoplay: false, pin: true });
+    }
+  }
+
+  function handleDockToggleSystemPreview(id: SystemId) {
+    const isTouchTap = Date.now() - lastTouchActionRef.current < 800;
+    engageUserControl(isTouchTap);
+    setHoveredSystem(null);
+    if (appearanceRef.current) {
+      setAppearancePinned(false);
+      closeAppearanceState(false);
+    }
+    setPanelHoverSystem((prev) => (prev === id ? null : id));
+  }
+
   return (
     <div
       ref={scopeRef}
       className={`veyra-scope phase-${phase} ${isAutoplayActive ? 'is-autoplaying' : ''} ${
-        reserveMobileSpace ? 'pb-[156px] lg:pb-0' : 'pb-0'
-      }`}
+        carLayerHidden ? 'car-hidden' : ''
+      } ${reserveMobileSpace}`}
       role="region"
       aria-label="Interactive concept car visualizer"
       onPointerEnter={handleScopePointerEnter}
@@ -783,7 +910,7 @@ export default function VeyraHeroCar() {
                   desired={desiredHoverSystem}
                   mode={phase}
                   reduced={reduced}
-                  onNeutral={setNeutral}
+                  hidePreview={Boolean(appearance && !appearanceClosing)}
                   onFallbackChange={setVideoFallback}
                 />
 
@@ -820,7 +947,7 @@ export default function VeyraHeroCar() {
                 </div>
               </div>
 
-              {/* Detail cutaway destination */}
+              {/* Detail cutaway destination (alone on stage background) */}
               <div className={`detail-visual ${detailVisible ? 'shown' : ''}`}>
                 <img
                   className="detail-image"
@@ -832,128 +959,68 @@ export default function VeyraHeroCar() {
             </div>
           </div>
 
-          {/* Overview Hotspots */}
+          {/* Overview Hotspots: Paint, Wheels, Electric Drive, Battery (all visible & 48px) */}
           {phase === 'overview' && ready && (
             <>
-              {/* Paint & Wheels Hotspots */}
               {APPEARANCE_HOTSPOTS.map((item) => {
                 const { id, label, anchor } = item;
-                const enabled =
-                  !systemBlockingAppearance &&
-                  (isAutoplayActive || canUseHotspot(appearance, id, appearanceClosing));
-                const isExpanded = appearance === id;
+                const isExpanded = appearance === id && !appearanceClosing;
                 const isAutoHighlight = isAutoplayActive && autoplayHighlightHotspot === id;
 
                 return (
-                  <div
+                  <button
                     key={id}
-                    className={`appearance-hotspot ${isExpanded && showControls ? 'expanded' : ''}`}
-                    style={
-                      {
-                        '--anchor-x': `${anchor.x}%`,
-                        '--anchor-y': `${anchor.y}%`,
-                      } as CSSProperties
-                    }
-                    onPointerEnter={() => {
-                      if (systemBlockingAppearance) return;
+                    ref={(node) => {
+                      appearanceButtonsRef.current[id] = node;
+                    }}
+                    type="button"
+                    className={`hotspot ${(isExpanded && showControls) || isAutoHighlight ? 'active' : ''}`}
+                    style={{ left: `${anchor.x}%`, top: `${anchor.y}%` }}
+                    onPointerEnter={(event) => {
+                      if (event.pointerType === 'touch') return;
                       engageUserControl(false);
-                      if (appearancePinned && appearance === id) return;
                       if (!appearancePinned) {
-                        openAppearanceState(id, { fromAutoplay: false, forceSwitch: isAutoplayActive });
+                        openAppearanceState(id, { fromAutoplay: false, pin: false });
                       }
                     }}
-                    onPointerLeave={(event) => {
-                      if (appearancePinned) return;
-                      if (!event.currentTarget.contains(document.activeElement)) {
-                        leaveTimerRef.current = window.setTimeout(
-                          () => closeAppearanceState(false),
-                          140
-                        );
-                      }
-                    }}
-                    onBlur={(event) => {
-                      if (
-                        !appearancePinned &&
-                        !event.currentTarget.contains(event.relatedTarget as Node | null)
-                      ) {
-                        closeAppearanceState(false);
-                      }
-                    }}
-                  >
-                    <button
-                      ref={(node) => {
-                        appearanceButtonsRef.current[id] = node;
-                      }}
-                      type="button"
-                      className={`hotspot ${(isExpanded && showControls) || isAutoHighlight ? 'active' : ''}`}
-                      disabled={!enabled}
-                      onFocus={() => {
-                        if (!suppressFocusRef.current && !systemBlockingAppearance) {
-                          engageUserControl(false);
-                          openAppearanceState(id, { fromAutoplay: false });
-                        }
-                      }}
-                      onClick={() => {
-                        if (systemBlockingAppearance) return;
+                    onFocus={() => {
+                      if (!suppressFocusRef.current) {
                         engageUserControl(false);
-                        if (isExpanded && appearancePinned) {
-                          setAppearancePinned(false);
-                          closeAppearanceState(true);
-                        } else {
-                          openAppearanceState(id, { fromAutoplay: false, forceSwitch: true });
-                          setAppearancePinned(true);
+                        if (!appearancePinned) {
+                          openAppearanceState(id, { fromAutoplay: false, pin: false });
                         }
-                      }}
-                      aria-expanded={isExpanded && showControls && !appearanceClosing}
-                      aria-controls={`appearance-${id}`}
-                      aria-label={label}
-                    >
-                      <span className="hotspot-ring">
-                        {isExpanded && appearancePinned && showControls ? (
-                          <X size={14} strokeWidth={1.5} />
-                        ) : (
-                          <Plus size={14} strokeWidth={1.5} />
-                        )}
-                      </span>
-                      <span className="hotspot-label">
-                        {id === 'paint' ? 'Paint' : 'Wheels'}
-                      </span>
-                    </button>
-
-                    {/* Pointer Corridor & Docked Menu (hidden during autoplay) */}
-                    {isExpanded && showControls && !appearanceClosing && (
-                      <>
-                        <span className="menu-bridge" aria-hidden="true" />
-                        <AppearanceMenu
-                          mode={id}
-                          selected={optionId}
-                          loaded={loadedOptions}
-                          unavailable={failedOptions}
-                          waiting={!neutral}
-                          isAutoPlaying={false}
-                          onSelect={(choiceId) => {
-                            engageUserControl(false);
-                            selectAppearanceOption(id, choiceId, true);
-                          }}
-                          onClose={() => {
-                            engageUserControl(false);
-                            setAppearancePinned(false);
-                            closeAppearanceState(true);
-                          }}
-                        />
-                      </>
-                    )}
-                  </div>
+                      }
+                    }}
+                    onClick={() => {
+                      const isTouchTap = Date.now() - lastTouchActionRef.current < 800;
+                      engageUserControl(isTouchTap);
+                      if (appearance === id && appearancePinned) {
+                        setAppearancePinned(false);
+                        closeAppearanceState(true);
+                      } else {
+                        openAppearanceState(id, { fromAutoplay: false, pin: true });
+                      }
+                    }}
+                    aria-expanded={isExpanded && showControls}
+                    aria-controls={isExpanded ? `appearance-${id}` : 'veyra-control-panel'}
+                    aria-label={label}
+                  >
+                    <span className="hotspot-ring">
+                      {isExpanded && appearancePinned && showControls ? (
+                        <X size={14} strokeWidth={1.5} />
+                      ) : (
+                        <Plus size={14} strokeWidth={1.5} />
+                      )}
+                    </span>
+                    <span className="hotspot-label">{id === 'paint' ? 'Paint' : 'Wheels'}</span>
+                  </button>
                 );
               })}
 
-              {/* Electric Drive & Battery Hotspots (hidden & disabled while Paint/Wheels open or closing) */}
               {SYSTEM_IDS.map((id) => {
                 const sys = SYSTEMS[id];
-                const hiddenByAppearance = Boolean(appearance) || appearanceClosing;
-                const enabled = !hiddenByAppearance && !isAutoplayActive ? true : !hiddenByAppearance;
                 const isActive =
-                  hoveredSystem === id ||
+                  activeSystemPreview === id ||
                   (isAutoplayActive && autoplayHighlightHotspot === id);
 
                 return (
@@ -963,17 +1030,18 @@ export default function VeyraHeroCar() {
                       systemButtonsRef.current[id] = node;
                     }}
                     type="button"
-                    className={`hotspot ${isActive ? 'active' : ''} ${
-                      hiddenByAppearance ? 'hotspot-hidden' : ''
-                    }`}
+                    className={`hotspot ${isActive ? 'active' : ''}`}
                     style={{ left: `${sys.anchor.x}%`, top: `${sys.anchor.y}%` }}
-                    disabled={hiddenByAppearance || !enabled}
-                    aria-hidden={hiddenByAppearance}
-                    tabIndex={hiddenByAppearance ? -1 : 0}
+                    disabled={systemControlDisabled}
                     aria-label={sys.label}
                     onPointerEnter={(event) => {
-                      if (hiddenByAppearance || event.pointerType === 'touch') return;
+                      if (event.pointerType === 'touch') return;
                       engageUserControl(false);
+                      if (appearanceRef.current) {
+                        setAppearancePinned(false);
+                        closeAppearanceState(false);
+                      }
+                      setPanelHoverSystem(null);
                       setHoveredSystem(id);
                     }}
                     onPointerLeave={(event) => {
@@ -981,8 +1049,13 @@ export default function VeyraHeroCar() {
                       setHoveredSystem((prev) => (prev === id ? null : prev));
                     }}
                     onFocus={() => {
-                      if (suppressFocusRef.current || hiddenByAppearance) return;
+                      if (suppressFocusRef.current) return;
                       engageUserControl(false);
+                      if (appearanceRef.current) {
+                        setAppearancePinned(false);
+                        closeAppearanceState(false);
+                      }
+                      setPanelHoverSystem(null);
                       setHoveredSystem(id);
                     }}
                     onBlur={() => {
@@ -1004,7 +1077,38 @@ export default function VeyraHeroCar() {
             </>
           )}
 
-          {/* Interactive Detail View Controls (hidden during autoplay) */}
+          {/* Unified Interactive Control Panel (hidden during autoplay & cutaway detail) */}
+          {showControls && phase === 'overview' && ready && (
+            <AppearanceMenu
+              mode={appearance && !appearanceClosing ? appearance : null}
+              activeSystemPreview={panelHoverSystem}
+              selected={optionId}
+              unavailable={failedOptions}
+              onSelectMode={handleDockSelectMode}
+              onToggleSystemPreview={handleDockToggleSystemPreview}
+              onBlurSystemPreview={(id) => {
+                setPanelHoverSystem((prev) => (prev === id ? null : prev));
+              }}
+              onSelectOption={(choiceId) => {
+                if (!appearance) return;
+                const isTouchTap = Date.now() - lastTouchActionRef.current < 800;
+                engageUserControl(isTouchTap);
+                selectAppearanceOption(appearance, choiceId, true);
+              }}
+              onCloseDrawer={() => {
+                const isTouchTap = Date.now() - lastTouchActionRef.current < 800;
+                engageUserControl(isTouchTap);
+                setAppearancePinned(false);
+                closeAppearanceState(true, () => {
+                  if (!pointerInsideScopeRef.current && !focusInsideScopeRef.current) {
+                    scheduleIdleResume();
+                  }
+                });
+              }}
+            />
+          )}
+
+          {/* Detail View Back Control Only (no text panels, no callout pins) */}
           {showControls && (phase === 'entering' || phase === 'detail' || phase === 'returning') && (
             <button
               ref={backButtonRef}
@@ -1019,79 +1123,16 @@ export default function VeyraHeroCar() {
               <kbd>Esc</kbd>
             </button>
           )}
-
-          {showControls &&
-            phase === 'detail' &&
-            currentSystem.points.map((point, index) => {
-              const isOpen = activeAnnotation === index;
-              return (
-                <button
-                  key={point.id}
-                  type="button"
-                  className={`annotation ${isOpen ? 'open' : ''}`}
-                  style={{ left: `${point.x}%`, top: `${point.y}%` }}
-                  aria-label={`${point.label} — toggle description`}
-                  aria-expanded={isOpen}
-                  onClick={() => {
-                    engageUserControl(false);
-                    setActiveAnnotation(isOpen ? null : index);
-                  }}
-                >
-                  <span className="annotation-index">
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
-                  <span className="annotation-label">{point.label}</span>
-                </button>
-              );
-            })}
         </div>
       </div>
-
-      {/* Technical Detail Panel & Component List (hidden during autoplay) */}
-      {showControls && phase === 'detail' && (
-        <aside className="veyra-detail-panel" aria-label={`${currentSystem.label} details`}>
-          <div className="detail-panel-header">
-            <span className="detail-kicker">{currentSystem.category}</span>
-            <h2 className="detail-title">{currentSystem.title}</h2>
-            <p className="detail-summary">{currentSystem.description}</p>
-            <p className="detail-benefit">{currentSystem.benefit}</p>
-          </div>
-
-          <div className="part-list" role="list" aria-label={`${currentSystem.label} components`}>
-            {currentSystem.points.map((point, index) => {
-              const isSelected = activeAnnotation === index;
-              return (
-                <div key={point.id} role="listitem">
-                  <button
-                    type="button"
-                    className={`part-item-btn ${isSelected ? 'selected' : ''}`}
-                    aria-expanded={isSelected}
-                    onClick={() => {
-                      engageUserControl(false);
-                      setActiveAnnotation(isSelected ? null : index);
-                    }}
-                  >
-                    <span className="part-row">
-                      <small>{String(index + 1).padStart(2, '0')}</small>
-                      <span>{point.label}</span>
-                      <Plus size={14} strokeWidth={1.5} />
-                    </span>
-                    {isSelected && <span className="part-description">{point.text}</span>}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </aside>
-      )}
 
       {/* Screen-reader status (silent during passive autoplay) */}
       <p className="sr-only" role="status" aria-live={isAutoplayActive ? 'off' : 'polite'}>
         {!isAutoplayActive && phase === 'detail'
-          ? `${currentSystem.label} detail view. Press Escape to return.`
+          ? `${currentSystem.label} view. Press Escape to return.`
           : !isAutoplayActive && appearance
-            ? `${appearance === 'paint' ? 'Body colour' : 'Wheel design'} menu open. Selection: ${optionId}.`
-            : 'Interactive vehicle overview. Explore Electric Drive, Battery, Paint, or Wheels.'}
+            ? `${appearance === 'paint' ? 'Body colour' : 'Wheel design'} panel open. Selection: ${optionId}.`
+            : 'Interactive vehicle overview. Explore Paint, Wheels, Electric Drive, or Battery.'}
       </p>
     </div>
   );

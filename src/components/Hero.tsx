@@ -34,6 +34,7 @@ export default function Hero() {
   const { averageRating, totalCount } = useReviews();
   const trackRef = useRef<HTMLDivElement>(null);
   const [heroReady, setHeroReady] = useState(() => prefersReducedMotion());
+  const [hideHeroCarShadow, setHideHeroCarShadow] = useState(false);
 
   useEffect(() => {
     const el = trackRef.current;
@@ -140,13 +141,15 @@ export default function Hero() {
               </h1>
 
               {/* Seamless Borderless Interactive Car Showcase */}
-              <div className="order-3 lg:col-span-7 lg:col-start-6 lg:row-start-1 lg:row-span-4 w-full relative z-[2]">
+              <div className="order-3 lg:col-span-7 lg:col-start-6 lg:row-start-1 lg:row-span-4 w-full relative z-[25]">
                 <div className="lx-hero-scroll-car relative">
-                  {/* Soft floor contact shadow expanding on arrival */}
+                  {/* Soft floor contact shadow expanding on arrival; hidden during cutaways */}
                   <div
                     data-ready={readyAttr}
                     aria-hidden="true"
-                    className="lx-hero-shadow pointer-events-none absolute inset-x-[12%] bottom-[6%] h-10 rounded-full blur-2xl"
+                    className={`lx-hero-shadow pointer-events-none absolute inset-x-[12%] bottom-[6%] h-10 rounded-full blur-2xl transition-opacity duration-300 ${
+                      hideHeroCarShadow ? '!opacity-0' : ''
+                    }`}
                     style={{
                       background:
                         'radial-gradient(ellipse at center, rgba(77, 116, 255, 0.22) 0%, rgba(0, 0, 0, 0.72) 65%, transparent 100%)',
@@ -154,10 +157,14 @@ export default function Hero() {
                   />
 
                   <div data-ready={readyAttr} className="lx-hero-car-enter relative">
-                    <VeyraHeroCar />
+                    <VeyraHeroCar onCarLayerHiddenChange={setHideHeroCarShadow} />
 
                     {/* Single subtle studio light sweep across car on arrival */}
-                    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                    <div
+                      className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-300 ${
+                        hideHeroCarShadow ? 'opacity-0' : ''
+                      }`}
+                    >
                       <div data-ready={readyAttr} className="lx-car-sweep" aria-hidden="true" />
                     </div>
                   </div>
