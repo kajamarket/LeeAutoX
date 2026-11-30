@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Star, ArrowDownRight } from 'lucide-react';
 import { useReviews } from '../context/ReviewsContext';
+import { useSectionTheme } from '../context/ThemeContext';
 import HeroSearchWidget from './HeroSearchWidget';
 import VeyraHeroCar from './VeyraCar/VeyraHeroCar';
 import AnimatedText from './ui/AnimatedText';
@@ -32,6 +33,8 @@ function decodeHeroImg(src: string): Promise<void> {
 
 export default function Hero() {
   const { averageRating, totalCount } = useReviews();
+  const sectionTheme = useSectionTheme();
+  const isDarkHero = sectionTheme === 'dark';
   const trackRef = useRef<HTMLDivElement>(null);
   const [heroReady, setHeroReady] = useState(() => prefersReducedMotion());
   const [hideHeroCarShadow, setHideHeroCarShadow] = useState(false);
@@ -70,7 +73,11 @@ export default function Hero() {
   const readyAttr = heroReady ? 'true' : 'false';
 
   return (
-    <section className="lx-hero-band lx-band-dark dark relative overflow-x-clip transition-colors duration-300">
+    <section
+      className={`lx-hero-band relative overflow-x-clip transition-colors duration-300 ${
+        isDarkHero ? 'lx-band-dark dark' : ''
+      }`.trim()}
+    >
       <GraffitiLayer
         variant="heroShowcase"
         surface="dark"

@@ -10,6 +10,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { useReviews, ReviewItem } from '../context/ReviewsContext';
+import { useSectionTheme } from '../context/ThemeContext';
 import LeaveReviewModal from './LeaveReviewModal';
 import AnimatedText from './ui/AnimatedText';
 import Reveal from './ui/Reveal';
@@ -143,19 +144,19 @@ function ReviewMarqueeRow({
             {items.map((review, idx) => (
               <article
                 key={`${review.id || idx}-${copyIdx}`}
-                className="w-[220px] h-[104px] md:w-[280px] md:h-[116px] shrink-0 rounded-[20px] border border-[var(--line)] bg-[var(--card)] px-3.5 py-2.5 md:px-4 md:py-3 shadow-xs text-left flex flex-col justify-between"
+                className="w-[220px] h-[104px] md:w-[280px] md:h-[116px] shrink-0 rounded-[20px] border border-slate-300/85 dark:border-[var(--line)] bg-[var(--surface)] dark:bg-[var(--card)] px-3.5 py-2.5 md:px-4 md:py-3 shadow-xs text-left flex flex-col justify-between transition-colors duration-300"
               >
-                <div className="flex items-center gap-0.5 text-amber-400">
+                <div className="flex items-center gap-0.5 text-amber-700 dark:text-amber-400 transition-colors duration-300">
                   {[...Array(review.rating || 5)].map((_, sIdx) => (
-                    <Star key={sIdx} size={11} className="fill-amber-400 text-amber-400" />
+                    <Star key={sIdx} size={11} className="fill-amber-600 text-amber-700 dark:fill-amber-400 dark:text-amber-400 transition-colors duration-300" />
                   ))}
                 </div>
 
-                <p className="text-[11px] md:text-xs leading-snug text-[var(--ink-2)] line-clamp-2">
+                <p className="text-[11px] md:text-xs leading-snug text-[var(--ink-2)] line-clamp-2 transition-colors duration-300">
                   &ldquo;{truncateAtWord(review.quote, 92)}&rdquo;
                 </p>
 
-                <div className="text-[11px] md:text-xs font-semibold text-[var(--ink)] truncate">
+                <div className="text-[11px] md:text-xs font-semibold text-[var(--ink)] truncate transition-colors duration-300">
                   {review.author}
                 </div>
               </article>
@@ -169,6 +170,8 @@ function ReviewMarqueeRow({
 
 export default function Testimonials() {
   const { reviews, averageRating, totalCount } = useReviews();
+  const sectionTheme = useSectionTheme();
+  const isDarkSection = sectionTheme === 'dark';
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [activeMediaPreview, setActiveMediaPreview] = useState<{
@@ -261,37 +264,39 @@ export default function Testimonials() {
   return (
     <section
       id="testimonials"
-      className="lx-band-dark relative overflow-hidden border-t border-[var(--line)] transition-colors duration-500 pt-6 pb-16"
+      className={`${
+        isDarkSection ? 'lx-band-dark dark' : 'lx-band-white'
+      } relative overflow-hidden border-t border-[var(--line)] transition-colors duration-300 pt-6 pb-16`}
     >
       <GraffitiLayer
         variant="testimonials"
-        surface="dark"
+        surface={isDarkSection ? 'dark' : 'adaptive'}
         words={['TRUSTED', 'CLIENTS', 'DELIVERED']}
       />
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 md:px-12">
         <Reveal variant="rise">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8 pb-6 border-b border-[var(--line)]">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8 pb-6 border-b border-slate-200 dark:border-[var(--line)] transition-colors duration-300">
             <div>
-              <span className="inline-block text-[11px] font-mono uppercase tracking-[0.22em] text-[var(--accent)] font-bold mb-2">
+              <span className="inline-block text-[11px] font-mono uppercase tracking-[0.22em] text-[var(--accent)] font-bold mb-2 transition-colors duration-300">
                 Verified Client Reviews
               </span>
-              <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl font-normal tracking-tight text-[var(--ink)]">
+              <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl font-normal tracking-tight text-[var(--ink)] transition-colors duration-300">
                 <AnimatedText text="Testimonials" variant="blur-in" />
               </h2>
             </div>
 
             <div className="flex flex-wrap items-center gap-4">
-              <div className="flex items-center gap-3 px-4 py-2 rounded-full border border-[var(--line)] bg-[var(--card)]">
-                <div className="flex items-center text-amber-400">
+              <div className="flex items-center gap-3 px-4 py-2 rounded-full border border-slate-300/85 dark:border-[var(--line)] bg-[var(--surface)] dark:bg-[var(--card)] transition-colors duration-300">
+                <div className="flex items-center text-amber-700 dark:text-amber-400 transition-colors duration-300">
                   {[...Array(5)].map((_, i) => (
-                    <Star key={i} size={15} className="fill-amber-400 text-amber-400" />
+                    <Star key={i} size={15} className="fill-amber-600 text-amber-700 dark:fill-amber-400 dark:text-amber-400 transition-colors duration-300" />
                   ))}
                 </div>
-                <span className="font-serif text-base font-normal tabular-nums text-[var(--ink)]">
+                <span className="font-serif text-base font-normal tabular-nums text-[var(--ink)] transition-colors duration-300">
                   {averageRating} / 5.0
                 </span>
-                <span className="text-xs font-mono text-[var(--ink-2)] tabular-nums">
+                <span className="text-xs font-mono text-[var(--ink-2)] tabular-nums transition-colors duration-300">
                   ({totalCount} reviews)
                 </span>
               </div>
@@ -327,32 +332,32 @@ export default function Testimonials() {
             }}
             className="max-w-4xl mx-auto mb-10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-[24px]"
           >
-            <article className="lx-card p-6 sm:p-8 flex flex-col justify-between gap-5">
+            <article className="lx-card p-6 sm:p-8 flex flex-col justify-between gap-5 !border-slate-300/85 dark:!border-[var(--line)] transition-colors duration-300">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-1 text-amber-400">
+                <div className="flex items-center gap-1 text-amber-700 dark:text-amber-400 transition-colors duration-300">
                   {[...Array(activeReview.rating || 5)].map((_, sIdx) => (
-                    <Star key={sIdx} size={16} className="fill-amber-400 text-amber-400" />
+                    <Star key={sIdx} size={16} className="fill-amber-600 text-amber-700 dark:fill-amber-400 dark:text-amber-400 transition-colors duration-300" />
                   ))}
                 </div>
                 {activeReview.verified && (
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-mono tracking-wider uppercase px-3 py-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 rounded-full">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-mono tracking-wider uppercase px-3 py-1 bg-emerald-500/10 text-emerald-700 border border-emerald-600/35 dark:text-emerald-400 dark:border-emerald-500/25 rounded-full transition-colors duration-300">
                     <ShieldCheck size={12} /> Verified Delivery
                   </span>
                 )}
               </div>
 
-              <blockquote className="font-serif text-lg sm:text-xl md:text-2xl font-normal leading-relaxed text-[var(--ink)]">
+              <blockquote className="font-serif text-lg sm:text-xl md:text-2xl font-normal leading-relaxed text-[var(--ink)] transition-colors duration-300">
                 &ldquo;{activeReview.quote}&rdquo;
               </blockquote>
 
-              <div className="pt-4 border-t border-[var(--line)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="pt-4 border-t border-slate-200 dark:border-[var(--line)] flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors duration-300">
                 <div>
-                  <div className="font-semibold text-sm sm:text-base text-[var(--ink)]">
+                  <div className="font-semibold text-sm sm:text-base text-[var(--ink)] transition-colors duration-300">
                     {activeReview.author}
                   </div>
-                  <div className="text-xs text-[var(--ink-2)]">{activeReview.role}</div>
+                  <div className="text-xs text-[var(--ink-2)] transition-colors duration-300">{activeReview.role}</div>
                   {activeReview.service && (
-                    <div className="text-[11px] font-mono text-[var(--accent)] mt-0.5">
+                    <div className="text-[11px] font-mono text-[var(--accent)] mt-0.5 transition-colors duration-300">
                       {activeReview.service}
                     </div>
                   )}
@@ -367,7 +372,7 @@ export default function Testimonials() {
                         type: activeReview.mediaType === 'video' ? 'video' : 'image',
                       })
                     }
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-mono border border-[var(--line)] bg-[var(--surface)] hover:border-[var(--accent)] rounded-full transition-colors cursor-pointer text-[var(--ink)] self-start sm:self-auto"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-mono border border-slate-300 dark:border-[var(--line)] bg-[var(--surface)] hover:border-[var(--accent)] rounded-full transition-colors duration-300 cursor-pointer text-[var(--ink)] self-start sm:self-auto"
                   >
                     {activeReview.mediaType === 'video' ? (
                       <Video size={13} className="text-[var(--accent)]" />
@@ -388,7 +393,7 @@ export default function Testimonials() {
                   type="button"
                   onClick={prevReview}
                   aria-label="Previous testimonial"
-                  className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--card)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors cursor-pointer"
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-300 dark:border-[var(--line)] bg-[var(--card)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors duration-300 cursor-pointer"
                 >
                   <ChevronLeft size={18} />
                 </button>
@@ -404,7 +409,7 @@ export default function Testimonials() {
                       className={`h-2.5 shrink-0 rounded-full transition-all duration-300 cursor-pointer ${
                         idx === activeIndex
                           ? 'w-7 bg-[var(--accent)]'
-                          : 'w-2.5 bg-[var(--line)] hover:bg-[var(--ink-2)]'
+                          : 'w-2.5 bg-slate-600 hover:bg-slate-900 dark:bg-[var(--line)] dark:hover:bg-[var(--ink-2)]'
                       }`}
                     />
                   ))}
@@ -414,7 +419,7 @@ export default function Testimonials() {
                   type="button"
                   onClick={nextReview}
                   aria-label="Next testimonial"
-                  className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--card)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors cursor-pointer"
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-300 dark:border-[var(--line)] bg-[var(--card)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors duration-300 cursor-pointer"
                 >
                   <ChevronRight size={18} />
                 </button>
