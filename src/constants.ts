@@ -29,7 +29,7 @@ export const CONTACT_INFO = {
   whatsappRaw: '16473896162',
   email1: 'info@leeautox.com',
   email2: 'leeautox@gmail.com',
-  instagram: 'leeautox',
+  instagram: 'LeeautoxLTD',
   base: '109 Slan Ave, Scarborough, ON M1G 3B7, Canada | 5 Pepple Street, Ikeja, Lagos, Nigeria',
   addressCA: '109 Slan Ave, Scarborough, ON M1G 3B7, Canada',
   addressNG: '5 Pepple Street, Ikeja, Lagos, Nigeria',
