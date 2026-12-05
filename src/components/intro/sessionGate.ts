@@ -1,5 +1,3 @@
-const INTRO_SESSION_KEY = 'leeautox_intro_seen_v1';
-
 let claimedThisLoad = false;
 let dismissedThisLoad = false;
 
@@ -14,45 +12,21 @@ export function isAdminPath(pathname: string): boolean {
   return normalized.startsWith('/bkend') || normalized.startsWith('/admin');
 }
 
-function safeReadSessionFlag(): boolean {
-  try {
-    if (typeof window !== 'undefined' && window.sessionStorage) {
-      return window.sessionStorage.getItem(INTRO_SESSION_KEY) === '1';
-    }
-  } catch {
-    // Restricted storage contexts (e.g. sandboxed iframes) fall back to memory flags
-  }
-  return false;
-}
-
 export function markIntroSeen(): void {
   dismissedThisLoad = true;
-  try {
-    if (typeof window !== 'undefined' && window.sessionStorage) {
-      window.sessionStorage.setItem(INTRO_SESSION_KEY, '1');
-    }
-  } catch {
-    // Ignore storage write errors in restricted contexts
-  }
 }
 
 export function resetIntroSessionForPreview(): void {
   claimedThisLoad = false;
   dismissedThisLoad = false;
-  try {
-    if (typeof window !== 'undefined' && window.sessionStorage) {
-      window.sessionStorage.removeItem(INTRO_SESSION_KEY);
-    }
-  } catch {
-    // Ignore storage errors
-  }
 }
 
 /**
  * Determines synchronously on initial app mount whether the intro should play.
- * Handles React 19 StrictMode double-mounts safely by retaining `claimedThisLoad`
- * within the same JS heap while persisting `sessionStorage` so refreshes or
- * subsequent home visits within the same session never replay.
+ * Uses per-page-load memory flags so:
+ * - Opening or refreshing `/` always plays the preloader immediately from frame 0.
+ * - React 19 StrictMode double-mounts safely retain `claimedThisLoad`.
+ * - Navigating back to `/` within the same SPA session does not replay once dismissed.
  */
 export function claimIntroSession(initialPathname: string): boolean {
   if (dismissedThisLoad) {
@@ -61,11 +35,6 @@ export function claimIntroSession(initialPathname: string): boolean {
 
   if (claimedThisLoad) {
     return true;
-  }
-
-  if (safeReadSessionFlag()) {
-    dismissedThisLoad = true;
-    return false;
   }
 
   if (isAdminPath(initialPathname)) {
@@ -80,14 +49,6 @@ export function claimIntroSession(initialPathname: string): boolean {
   }
 
   claimedThisLoad = true;
-  try {
-    if (typeof window !== 'undefined' && window.sessionStorage) {
-      window.sessionStorage.setItem(INTRO_SESSION_KEY, '1');
-    }
-  } catch {
-    // Ignore storage write errors
-  }
-
   return true;
 }
 

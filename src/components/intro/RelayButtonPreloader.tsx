@@ -10,6 +10,7 @@ import {
 } from 'motion/react';
 import { Check } from 'lucide-react';
 import GraffitiLayer from '../ui/GraffitiLayer';
+import { useTheme } from '../../context/ThemeContext';
 import { useInventory } from '../../context/InventoryContext';
 import { useReviews } from '../../context/ReviewsContext';
 import { useSiteSettings } from '../../context/SiteSettingsContext';
@@ -25,11 +26,12 @@ interface RelayButtonPreloaderProps {
 }
 
 const HERO_CAR_SRC = '/media/exterior-polished.png';
-const IDLE_HOLD_MS = 450;
+const IDLE_HOLD_MS = 420;
 const MIN_VISIBLE_MS = 850;
-const HARD_TIMEOUT_MS = 10000;
-const SYNCED_HOLD_MS = 700;
-const EXIT_FADE_MS = 600;
+const HARD_TIMEOUT_MS = 8000;
+const POST_FILL_HOLD_MS = 160;
+const SYNCED_HOLD_MS = 620;
+const EXIT_FADE_MS = 480;
 
 function decodeAssetImage(src: string): Promise<void> {
   return new Promise((resolve) => {
@@ -90,6 +92,9 @@ function waitDomImage(img: HTMLImageElement): Promise<void> {
 
 export default function RelayButtonPreloader({ onComplete }: RelayButtonPreloaderProps) {
   const prefersReduced = useReducedMotion();
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
+
   const { settingsLoaded } = useSiteSettings();
   const { isSyncing } = useInventory();
   const { initialReviewsLoaded } = useReviews();
@@ -99,6 +104,9 @@ export default function RelayButtonPreloader({ onComplete }: RelayButtonPreloade
   const [displayPct, setDisplayPct] = useState<number>(0);
   const [announcement, setAnnouncement] = useState<string>('');
   const [isFadingOut, setIsFadingOut] = useState<boolean>(false);
+
+  const stageRef = useRef<PreloaderStage>(stage);
+  stageRef.current = stage;
 
   const progressMv = useMotionValue(0);
   const trackTransform = useTransform(
@@ -151,7 +159,7 @@ export default function RelayButtonPreloader({ onComplete }: RelayButtonPreloade
     return unsub;
   }, [progressMv]);
 
-  // Transition idle -> syncing after ~450ms (or shorter when reduced-motion is active)
+  // Transition idle -> syncing cleanly before progress bar finishes
   useEffect(() => {
     const delay = prefersReduced ? 120 : IDLE_HOLD_MS;
     const id = window.setTimeout(() => {
@@ -242,7 +250,7 @@ export default function RelayButtonPreloader({ onComplete }: RelayButtonPreloade
       });
     });
 
-    // Hard 10s ceiling so the preloader can never stall entry
+    // Hard ceiling so slow/stalled connections still complete smoothly to 100%
     const hardTimeoutId = window.setTimeout(() => {
       if (active) {
         signalsRef.current.timedOut = true;
@@ -259,7 +267,7 @@ export default function RelayButtonPreloader({ onComplete }: RelayButtonPreloade
     };
   }, []);
 
-  // Weighted progress loop -> smooth MotionValue animation -> stage transition to 'synced' -> exit fade
+  // Weighted progress loop -> reach 100% smoothly -> 'synced' badge -> exit fade -> onComplete
   useEffect(() => {
     let active = true;
     let currentAnim: ReturnType<typeof animate> | null = null;
@@ -306,7 +314,8 @@ export default function RelayButtonPreloader({ onComplete }: RelayButtonPreloade
         target = Math.min(95, maxTargetRef.current + 0.65);
       }
 
-      const canFinish = allReady && elapsed >= MIN_VISIBLE_MS;
+      const canFinish =
+        allReady && elapsed >= MIN_VISIBLE_MS && stageRef.current === 'syncing';
       if (canFinish) {
         target = 100;
       }
@@ -315,8 +324,9 @@ export default function RelayButtonPreloader({ onComplete }: RelayButtonPreloade
       maxTargetRef.current = monotonicTarget;
 
       currentAnim?.stop();
+      const fillDuration = prefersReduced ? 0.1 : canFinish ? 0.28 : 0.28;
       currentAnim = animate(progressMv, monotonicTarget, {
-        duration: prefersReduced ? 0.08 : canFinish ? 0.24 : 0.28,
+        duration: fillDuration,
         ease: [0.16, 1, 0.3, 1],
       });
 
@@ -324,26 +334,33 @@ export default function RelayButtonPreloader({ onComplete }: RelayButtonPreloade
         finishedRef.current = true;
         window.clearInterval(intervalId);
 
-        const postFillDelay = prefersReduced ? 80 : 180;
-        holdTimer = window.setTimeout(() => {
-          if (!active) return;
-          setDisplayPct(100);
-          setStage('synced');
-          setAnnouncement('Loading 100 percent');
+        const postFillDelay = prefersReduced ? 60 : POST_FILL_HOLD_MS;
+        const syncedHold = prefersReduced ? 240 : SYNCED_HOLD_MS;
+        const exitFade = prefersReduced ? 180 : EXIT_FADE_MS;
 
-          const syncedHold = prefersReduced ? 320 : SYNCED_HOLD_MS;
-          const exitFade = prefersReduced ? 220 : EXIT_FADE_MS;
+        // Guarantee progress bar visually finishes reaching 100% before transitioning to 'synced'
+        void Promise.resolve(currentAnim.finished).then(() => {
+          if (!active) return;
+          progressMv.set(100);
+          setDisplayPct(100);
+          setAnnouncement('Loading 100 percent');
 
           holdTimer = window.setTimeout(() => {
             if (!active) return;
-            setIsFadingOut(true);
-            fadeTimer = window.setTimeout(() => {
-              if (active) {
-                onCompleteRef.current();
-              }
-            }, exitFade);
-          }, syncedHold);
-        }, postFillDelay);
+            setStage('synced');
+
+            holdTimer = window.setTimeout(() => {
+              if (!active) return;
+              setIsFadingOut(true);
+
+              fadeTimer = window.setTimeout(() => {
+                if (active) {
+                  onCompleteRef.current();
+                }
+              }, exitFade);
+            }, syncedHold);
+          }, postFillDelay);
+        });
       }
     }, 90);
 
@@ -367,20 +384,83 @@ export default function RelayButtonPreloader({ onComplete }: RelayButtonPreloade
   const isSyncingStage = stage === 'syncing';
   const isSyncedStage = stage === 'synced';
 
+  // Dual-theme surface styling aligned with LeeAutoX tokens
+  const pillStyle: React.CSSProperties = isDark
+    ? {
+        minWidth: isSyncingStage ? 216 : 176,
+        height: isSyncingStage ? 52 : 44,
+        paddingLeft: isSyncingStage ? 18 : 20,
+        paddingRight: isSyncingStage ? 18 : 20,
+        backgroundColor: isSyncingStage
+          ? '#0D0E12'
+          : isSyncedStage
+          ? 'rgba(22, 22, 27, 0.96)'
+          : 'rgba(255, 255, 255, 0.065)',
+        borderWidth: 1,
+        borderStyle: 'solid',
+        borderColor: isSyncingStage
+          ? 'rgba(255, 255, 255, 0.11)'
+          : isSyncedStage
+          ? 'color-mix(in srgb, var(--accent) 45%, rgba(255, 255, 255, 0.14))'
+          : 'rgba(255, 255, 255, 0.14)',
+        boxShadow: isSyncingStage
+          ? 'inset 0 2px 7px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.04)'
+          : 'inset 0 1px 0 rgba(255, 255, 255, 0.13), 0 12px 30px -10px rgba(0, 0, 0, 0.7)',
+        color: '#F8FAFC',
+      }
+    : {
+        minWidth: isSyncingStage ? 216 : 176,
+        height: isSyncingStage ? 52 : 44,
+        paddingLeft: isSyncingStage ? 18 : 20,
+        paddingRight: isSyncingStage ? 18 : 20,
+        backgroundColor: isSyncingStage
+          ? '#F1F5F9'
+          : isSyncedStage
+          ? '#FFFFFF'
+          : '#F8FAFC',
+        borderWidth: 1,
+        borderStyle: 'solid',
+        borderColor: isSyncingStage
+          ? 'rgba(15, 23, 42, 0.14)'
+          : isSyncedStage
+          ? 'color-mix(in srgb, var(--accent) 42%, rgba(15, 23, 42, 0.14))'
+          : 'rgba(15, 23, 42, 0.12)',
+        boxShadow: isSyncingStage
+          ? 'inset 0 2px 6px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 8px 24px -10px rgba(15, 23, 42, 0.1)'
+          : isSyncedStage
+          ? 'inset 0 1px 0 rgba(255, 255, 255, 1), 0 14px 32px -10px rgba(43, 89, 255, 0.18)'
+          : 'inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 12px 30px -10px rgba(15, 23, 42, 0.12)',
+        color: '#0F172A',
+      };
+
   return (
     <MotionConfig reducedMotion="user">
       <motion.div
         initial={{ opacity: 1 }}
         animate={{ opacity: isFadingOut ? 0 : 1 }}
-        transition={{ duration: prefersReduced ? 0.2 : EXIT_FADE_MS / 1000, ease: [0.16, 1, 0.3, 1] }}
-        className={`lx-band-dark fixed inset-0 z-[9999] overflow-hidden flex items-center justify-center select-none ${
-          isFadingOut ? 'pointer-events-none' : ''
-        }`}
+        transition={{
+          duration: prefersReduced ? 0.18 : EXIT_FADE_MS / 1000,
+          ease: [0.16, 1, 0.3, 1],
+        }}
+        className={`fixed inset-0 z-[9999] overflow-hidden flex items-center justify-center select-none ${
+          isDark ? 'bg-[#09090B] text-[#F8FAFC]' : 'bg-[#FFFFFF] text-[#0F172A]'
+        } ${isFadingOut ? 'pointer-events-none' : ''}`}
       >
-        {/* Exact footer background tokens & graffiti layer */}
+        {/* Subtle ambient radial studio glow adapted per active theme */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background: isDark
+              ? 'radial-gradient(ellipse 65% 50% at 50% 48%, rgba(77, 116, 255, 0.08) 0%, transparent 72%)'
+              : 'radial-gradient(ellipse 65% 50% at 50% 48%, rgba(43, 89, 255, 0.05) 0%, transparent 72%)',
+          }}
+        />
+
+        {/* Adaptive graffiti layer: dark ink in light mode, white ink in dark mode */}
         <GraffitiLayer
           variant="footer"
-          surface="dark"
+          surface="adaptive"
           brand="LEEAUTOX"
           words={['LEEAUTOX', 'VEHICLES']}
           year="2024"
@@ -402,28 +482,7 @@ export default function RelayButtonPreloader({ onComplete }: RelayButtonPreloade
             layout
             transition={springContainer}
             className="pointer-events-none select-none outline-none font-sans text-[13.5px] font-medium tracking-[-0.01em] rounded-full inline-flex items-center justify-center overflow-hidden"
-            style={{
-              minWidth: isSyncingStage ? 216 : 176,
-              height: isSyncingStage ? 52 : 44,
-              paddingLeft: isSyncingStage ? 18 : 20,
-              paddingRight: isSyncingStage ? 18 : 20,
-              backgroundColor: isSyncingStage
-                ? '#0D0E12'
-                : isSyncedStage
-                ? 'rgba(22, 22, 27, 0.96)'
-                : 'rgba(255, 255, 255, 0.065)',
-              borderWidth: 1,
-              borderStyle: 'solid',
-              borderColor: isSyncingStage
-                ? 'rgba(255, 255, 255, 0.11)'
-                : isSyncedStage
-                ? 'color-mix(in srgb, var(--accent) 45%, rgba(255, 255, 255, 0.14))'
-                : 'rgba(255, 255, 255, 0.14)',
-              boxShadow: isSyncingStage
-                ? 'inset 0 2px 7px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.04)'
-                : 'inset 0 1px 0 rgba(255, 255, 255, 0.13), 0 12px 30px -10px rgba(0, 0, 0, 0.7)',
-              color: '#F8FAFC',
-            }}
+            style={pillStyle}
           >
             <AnimatePresence mode="popLayout" initial={false}>
               {stage === 'idle' && (
@@ -433,7 +492,7 @@ export default function RelayButtonPreloader({ onComplete }: RelayButtonPreloade
                   animate={{ y: 0, opacity: 1, filter: 'blur(0px)' }}
                   exit={{ y: -22, opacity: 0, filter: 'blur(3px)' }}
                   transition={springContent}
-                  className="whitespace-nowrap leading-none text-[#F8FAFC]"
+                  className="whitespace-nowrap leading-none text-[#0F172A] dark:text-[#F8FAFC]"
                 >
                   Preparing site
                 </motion.span>
@@ -449,21 +508,28 @@ export default function RelayButtonPreloader({ onComplete }: RelayButtonPreloade
                   className="w-full flex flex-col justify-center gap-1.5"
                 >
                   <div className="flex items-center justify-between gap-4 leading-none">
-                    <span className="whitespace-nowrap text-[#F8FAFC]">{stageLabel}</span>
-                    <span className="tabular-nums text-[#E2E8F0]">{displayPct}%</span>
+                    <span className="whitespace-nowrap text-[#0F172A] dark:text-[#F8FAFC]">
+                      {stageLabel}
+                    </span>
+                    <span className="tabular-nums text-[#334155] dark:text-[#E2E8F0]">
+                      {displayPct}%
+                    </span>
                   </div>
                   <div
-                    className="h-[7px] w-full rounded-full overflow-hidden bg-white/[0.09]"
+                    className="h-[7px] w-full rounded-full overflow-hidden bg-slate-900/[0.10] dark:bg-white/[0.09]"
                     style={{
-                      boxShadow: 'inset 0 1px 3px rgba(0, 0, 0, 0.85)',
+                      boxShadow: isDark
+                        ? 'inset 0 1px 3px rgba(0, 0, 0, 0.85)'
+                        : 'inset 0 1px 2px rgba(15, 23, 42, 0.14)',
                     }}
                   >
                     <motion.div
                       className="h-full w-full rounded-full will-change-transform"
                       style={{
                         transform: trackTransform,
-                        background:
-                          'linear-gradient(90deg, #2B59FF 0%, var(--accent) 60%, #7C9BFF 100%)',
+                        background: isDark
+                          ? 'linear-gradient(90deg, #2B59FF 0%, var(--accent) 60%, #7C9BFF 100%)'
+                          : 'linear-gradient(90deg, #1D4ED8 0%, #2B59FF 60%, #4D74FF 100%)',
                       }}
                     />
                   </div>
@@ -477,7 +543,7 @@ export default function RelayButtonPreloader({ onComplete }: RelayButtonPreloade
                   animate={{ y: 0, opacity: 1, filter: 'blur(0px)' }}
                   exit={{ y: -22, opacity: 0, filter: 'blur(3px)' }}
                   transition={springContent}
-                  className="inline-flex items-center justify-center gap-2 whitespace-nowrap leading-none text-[#F8FAFC]"
+                  className="inline-flex items-center justify-center gap-2 whitespace-nowrap leading-none text-[#0F172A] dark:text-[#F8FAFC]"
                 >
                   <motion.span
                     initial={{ scale: 0.4, rotate: -25 }}
@@ -487,7 +553,11 @@ export default function RelayButtonPreloader({ onComplete }: RelayButtonPreloade
                         ? { duration: 0.08 }
                         : { type: 'spring', stiffness: 440, damping: 22, delay: 0.04 }
                     }
-                    className="w-[18px] h-[18px] rounded-full bg-[var(--accent)] flex items-center justify-center shrink-0 shadow-[0_2px_8px_rgba(43,89,255,0.45)]"
+                    className={`w-[18px] h-[18px] rounded-full flex items-center justify-center shrink-0 ${
+                      isDark
+                        ? 'bg-[var(--accent)] shadow-[0_2px_8px_rgba(77,116,255,0.45)]'
+                        : 'bg-[#0F172A] shadow-[0_2px_8px_rgba(15,23,42,0.22)]'
+                    }`}
                   >
                     <Check size={11} strokeWidth={2.8} className="text-white" />
                   </motion.span>

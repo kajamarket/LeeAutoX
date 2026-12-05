@@ -29,6 +29,46 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=Geist+Mono:wght@100..900&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap" rel="stylesheet">
+    <style>
+      html, body { background-color: #FFFFFF; color: #0F172A; }
+      html.dark, html.dark body { background-color: #09090B; color: #F8FAFC; }
+    </style>
+    <script>
+      (function () {
+        var resolved = 'light';
+        try {
+          var stored = null;
+          if (typeof window !== 'undefined' && window.localStorage) {
+            stored = window.localStorage.getItem('theme');
+          }
+          if (stored !== 'light' && stored !== 'dark' && typeof document !== 'undefined' && document.cookie) {
+            var match = document.cookie.match(/(?:^|;\s*)theme=(light|dark)(?:;|$)/);
+            if (match) stored = match[1];
+          }
+          if (stored === 'light' || stored === 'dark') {
+            resolved = stored;
+          } else if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            resolved = 'dark';
+          }
+        } catch (e) {
+          try {
+            if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+              resolved = 'dark';
+            }
+          } catch (_) {}
+        }
+        try {
+          var root = document.documentElement;
+          if (resolved === 'dark') {
+            root.classList.add('dark');
+          } else {
+            root.classList.remove('dark');
+          }
+          root.setAttribute('data-theme', resolved);
+          root.style.colorScheme = resolved;
+        } catch (_) {}
+      })();
+    </script>
   </head>
   <body>
     <script type="text/javascript">
@@ -49,22 +89,5 @@
     </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-    <script>
-      // Anti-FOUC theme detector - default to light mode safely protected against storage access errors
-      (function() {
-        try {
-          var theme = (typeof window !== 'undefined' && window.localStorage) ? window.localStorage.getItem("theme") : "light";
-          if (theme === "dark") {
-            document.documentElement.classList.add("dark");
-          } else {
-            document.documentElement.classList.remove("dark");
-          }
-        } catch (e) {
-          try {
-            document.documentElement.classList.remove("dark");
-          } catch (_) {}
-        }
-      })();
-    </script>
   </body>
 </html>

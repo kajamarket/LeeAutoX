@@ -21,22 +21,67 @@ function readStoredTheme(): Theme | null {
   } catch {
     // Storage access blocked or restricted
   }
+
+  try {
+    if (typeof document !== 'undefined' && document.cookie) {
+      const match = document.cookie.match(/(?:^|;\s*)theme=(light|dark)(?:;|$)/);
+      if (match && (match[1] === 'light' || match[1] === 'dark')) {
+        return match[1];
+      }
+    }
+  } catch {
+    // Cookie access blocked or restricted
+  }
+
   return null;
 }
 
+function readOsPrefersDark(): boolean {
+  try {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      return window.matchMedia('(prefers-color-scheme: dark)').matches;
+    }
+  } catch {
+    // Ignore media query errors in restricted contexts
+  }
+  return false;
+}
+
+function resolveInitialThemeState(): { theme: Theme; hasUserChosenTheme: boolean } {
+  const stored = readStoredTheme();
+  if (stored !== null) {
+    return { theme: stored, hasUserChosenTheme: true };
+  }
+  if (readOsPrefersDark()) {
+    return { theme: 'dark', hasUserChosenTheme: false };
+  }
+  return { theme: 'light', hasUserChosenTheme: false };
+}
+
+function applyThemeToDocument(nextTheme: Theme) {
+  if (typeof document === 'undefined') return;
+  try {
+    const root = document.documentElement;
+    if (nextTheme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    root.setAttribute('data-theme', nextTheme);
+    root.style.colorScheme = nextTheme;
+  } catch {
+    // Ignore DOM access issues
+  }
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState<Theme>(() => readStoredTheme() ?? 'light');
-  const [hasUserChosenTheme, setHasUserChosenTheme] = useState<boolean>(
-    () => readStoredTheme() !== null
-  );
+  const [initial] = useState(resolveInitialThemeState);
+  const [theme, setTheme] = useState<Theme>(initial.theme);
+  const [hasUserChosenTheme, setHasUserChosenTheme] = useState<boolean>(initial.hasUserChosenTheme);
 
   useEffect(() => {
+    applyThemeToDocument(theme);
     try {
-      if (theme === 'dark') {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-      }
       if (hasUserChosenTheme && typeof window !== 'undefined' && window.localStorage) {
         window.localStorage.setItem('theme', theme);
       }
@@ -45,10 +90,32 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
   }, [theme, hasUserChosenTheme]);
 
+  // Listen for OS prefers-color-scheme changes when no manual override exists
+  useEffect(() => {
+    if (hasUserChosenTheme || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleChange = (event: MediaQueryListEvent) => {
+      if (readStoredTheme() !== null) return;
+      const next: Theme = event.matches ? 'dark' : 'light';
+      applyThemeToDocument(next);
+      setTheme(next);
+    };
+
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', handleChange);
+      return () => mediaQuery.removeEventListener('change', handleChange);
+    }
+    mediaQuery.addListener(handleChange);
+    return () => mediaQuery.removeListener(handleChange);
+  }, [hasUserChosenTheme]);
+
   const toggleTheme = useCallback(() => {
     setHasUserChosenTheme(true);
     setTheme((prev) => {
       const next: Theme = prev === 'light' ? 'dark' : 'light';
+      applyThemeToDocument(next);
       try {
         if (typeof window !== 'undefined' && window.localStorage) {
           window.localStorage.setItem('theme', next);

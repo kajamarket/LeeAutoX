@@ -16,10 +16,35 @@ const SiteSettingsContext = createContext<SiteSettingsContextType | undefined>(u
 
 const SETTINGS_DOC_PATH = 'settings/site';
 const SETTINGS_TIMEOUT_MS = 4500;
+const PRELOADER_CACHE_KEY = 'leeautox_preloader_enabled_v1';
+
 const SETTINGS_REST_URL =
   `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(firebaseConfig.projectId)}` +
   `/databases/${encodeURIComponent(firebaseConfig.firestoreDatabaseId)}` +
   `/documents/settings/site?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+
+export function readCachedPreloaderEnabled(): boolean | null {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const val = window.localStorage.getItem(PRELOADER_CACHE_KEY);
+      if (val === 'true') return true;
+      if (val === 'false') return false;
+    }
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+  return null;
+}
+
+function writeCachedPreloaderEnabled(enabled: boolean): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(PRELOADER_CACHE_KEY, enabled ? 'true' : 'false');
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 async function fetchSiteSettingsViaRest(signal?: AbortSignal): Promise<{ ok: true; enabled: boolean } | { ok: false }> {
   try {
@@ -51,7 +76,7 @@ let initialRestSettingsPromise: Promise<{ ok: true; enabled: boolean } | { ok: f
 
 export function SiteSettingsProvider({ children }: { children: React.ReactNode }) {
   const { isAdmin, currentUser } = useAuth();
-  const [preloaderEnabled, setPreloaderEnabled] = useState<boolean | null>(null);
+  const [preloaderEnabled, setPreloaderEnabled] = useState<boolean | null>(() => readCachedPreloaderEnabled());
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
@@ -66,7 +91,7 @@ export function SiteSettingsProvider({ children }: { children: React.ReactNode }
     const resolveFallback = () => {
       if (!active || resolvedFromServer) return;
       window.clearTimeout(fallbackTimer);
-      setPreloaderEnabled((prev) => (prev === null ? false : prev));
+      setPreloaderEnabled((prev) => (prev === null ? true : prev));
       setSettingsLoaded(true);
     };
 
@@ -74,6 +99,7 @@ export function SiteSettingsProvider({ children }: { children: React.ReactNode }
       if (!active) return;
       resolvedFromServer = true;
       window.clearTimeout(fallbackTimer);
+      writeCachedPreloaderEnabled(enabled);
       setPreloaderEnabled(enabled);
       setSettingsLoaded(true);
       setSettingsError(null);
@@ -176,6 +202,7 @@ export function SiteSettingsProvider({ children }: { children: React.ReactNode }
           updatedAt: serverTimestamp(),
           updatedByUid: auth.currentUser.uid,
         });
+        writeCachedPreloaderEnabled(enabled);
         setPreloaderEnabled(enabled);
         setSettingsLoaded(true);
         return { ok: true };
